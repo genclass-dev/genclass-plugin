@@ -11,7 +11,7 @@ import { homedir } from 'os';
 // src/clients.ts
 var PACKAGE = "@genclass/mcp";
 var NAME = "genclass";
-var RUNTIME_VERSION = "0.3.0-beta.11";
+var RUNTIME_VERSION = "0.3.0";
 function pinned(version) {
   return `${PACKAGE}@${version}`;
 }
@@ -204,7 +204,7 @@ var DEFAULT_PORT = 47357;
 
 // src/http.ts
 var MAX_BODY = 1024 * 1024;
-var VERSION = "0.2.3";
+var VERSION = "0.2.4";
 function devOrigin(origin2, allow) {
   if (!origin2 || origin2 === "null") return false;
   let u;
@@ -2658,7 +2658,7 @@ function scanText(r, via, stderr) {
       if (f.fix) out.push(`  fix: ${clean(f.fix, 400)}${f.fixNote ? ` (${clean(f.fixNote, 300)})` : ""}`);
     }
     if (shown2.length > 60) out.push(`\u2026 and ${shown2.length - 60} more in the JSON below.`);
-    if (locked) out.push(`\u2026 and ${locked} more that genclass.dev's free view counts without their details (what, where, the fix): those come with GenClass Pro. Fix the ones above.`);
+    if (locked) out.push(`\u2026 and ${locked} more that genclass.dev's free view counts without their details (what, where, the fix): those come with a free genclass.dev account (npx genclass login). Fix the ones above.`);
   }
   for (const note of r.notes ?? []) out.push(`Note: ${clean(note, 300)}`);
   const said = stderr.split("\n").map((l) => l.trim()).filter((l) => l && !/^\{/.test(l));
@@ -2840,7 +2840,7 @@ function heatText(j) {
   const out = [`Heatmap of the live site: ${many(visits.read, "visit")} read, ${period}${int2(visits.pending) ? ` (${n(visits.pending)} more are still being read: call again in a few seconds for all of them)` : int2(visits.total) > int2(visits.read) ? ` (the newest ${n(visits.read)} of ${n(visits.total)})` : ""}.`, DATA, ""];
   const pages = list(j.pages);
   out.push("How fast each page paints (75th percentile of real page loads; FCP good is 1,800 ms or less and poor is over 3,000 ms; LCP good is 2,500 ms or less and poor is over 4,000 ms):");
-  if (!int2(j.measured)) out.push(`No paint timing yet: every page load is measured once the app runs @genclass/runtime ${clean(j.runtime, 20)} or later (npm install @genclass/runtime@beta).`);
+  if (!int2(j.measured)) out.push(`No paint timing yet: every page load is measured once the app runs @genclass/runtime ${clean(j.runtime, 20)} or later (npm install @genclass/runtime).`);
   for (const p of pages.slice(0, 40)) {
     const loads = int2(obj2(p.lcp).n) || int2(obj2(p.fcp).n);
     const bits = [`- ${q(p.route, 100)}`, loads ? many(loads, "page load") : `${many(p.views, "view")}, no full page load measured`];
@@ -3428,7 +3428,7 @@ function setupText(cwd, client) {
   const guard = next ? `process.env.NODE_ENV === "development"` : vite ? "import.meta.env.DEV" : `process.env.NODE_ENV !== "production"`;
   const where = next ? 'a client component loaded once from the root layout ("use client")' : vite ? "the app's entry (src/main.tsx or src/main.ts), before the app renders" : "the app's browser entry, before the app starts";
   const lines = [
-    installed ? "@genclass/runtime is installed." : `1. Install the newest runtime line (npm tag beta) at the exact version this server was tested with; the agent entry and analytics need 0.3.0-beta.1 or later, and 0.2.x, npm's latest, has neither${has("@genclass/runtime") ? `; this project has ${JSON.stringify(range)}${have !== range ? `, installed ${have}` : ""}` : ""}: npm install ${pinnedRuntime()}`,
+    installed ? "@genclass/runtime is installed." : `1. Install the runtime at the exact version this server was tested with; the agent entry and analytics need 0.3.0-beta.1 or later, and 0.2.x has neither${has("@genclass/runtime") ? `; this project has ${JSON.stringify(range)}${have !== range ? `, installed ${have}` : ""}` : ""}: npm install ${pinnedRuntime()}`,
     `${installed ? "1" : "2"}. In ${where}:`,
     "```ts",
     `import { GenClass } from "@genclass/runtime";`,

@@ -11,7 +11,7 @@ import { homedir } from 'os';
 // src/clients.ts
 var PACKAGE = "@genclass/mcp";
 var NAME = "genclass";
-var RUNTIME_VERSION = "0.3.0";
+var RUNTIME_VERSION = "0.3.1";
 function pinned(version) {
   return `${PACKAGE}@${version}`;
 }
@@ -204,7 +204,7 @@ var DEFAULT_PORT = 47357;
 
 // src/http.ts
 var MAX_BODY = 1024 * 1024;
-var VERSION = "0.2.4";
+var VERSION = "0.2.5";
 function devOrigin(origin2, allow) {
   if (!origin2 || origin2 === "null") return false;
   let u;

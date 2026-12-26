@@ -11,12 +11,12 @@ import { spawnSync, spawn } from 'child_process';
 // src/clients.ts
 var PACKAGE = "@genclass/mcp";
 var NAME = "genclass";
-var RUNTIME_VERSION = "0.3.3";
+var RUNTIME_VERSION = "0.3.5";
 function pinned(version) {
   return `${PACKAGE}@${version}`;
 }
-function pinnedRuntime() {
-  return `@genclass/runtime@${RUNTIME_VERSION}`;
+function pinnedRuntime(version = RUNTIME_VERSION) {
+  return `@genclass/runtime@${version}`;
 }
 function serverConfig(version) {
   return { command: "npx", args: ["-y", pinned(version)] };
@@ -204,7 +204,7 @@ var DEFAULT_PORT = 47357;
 
 // src/http.ts
 var MAX_BODY = 1024 * 1024;
-var VERSION = "0.2.6";
+var VERSION = "0.2.7";
 function devOrigin(origin2, allow) {
   if (!origin2 || origin2 === "null") return false;
   let u;
@@ -2599,6 +2599,118 @@ var McpServer = class {
 function err(id, code, message) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
 }
+
+// src/government.ts
+var GOV_MESSAGE = "GenClass does not check government websites.";
+var GOV_TLDS = /* @__PURE__ */ new Set(["gov", "mil", "int"]);
+var GOV_SECOND = /* @__PURE__ */ new Set(["gov", "gouv", "gob", "govt", "mil"]);
+var SHORT_GOV = {
+  go: /* @__PURE__ */ new Set(["jp", "kr", "th", "id", "ke", "tz", "ug", "cr", "ci"]),
+  gv: /* @__PURE__ */ new Set(["at", "ao"]),
+  gc: /* @__PURE__ */ new Set(["ca"])
+};
+var CA_PROVINCES = /* @__PURE__ */ new Set(["ab", "bc", "mb", "nb", "nl", "ns", "nt", "nu", "on", "pe", "qc", "sk", "yk", "yt"]);
+var US_STATES = new Set(
+  "al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm ny nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy dc as gu mp pr vi".split(" ")
+);
+var GOV_DOMAINS = [
+  // the Government of Canada, Parliament, Elections Canada and the Supreme Court
+  "canada.ca",
+  "gc.ca",
+  "parl.ca",
+  "ourcommons.ca",
+  "sencanada.ca",
+  "elections.ca",
+  "scc-csc.ca",
+  // provinces and territories under their own names (gov.<pp>.ca and gouv.qc.ca are caught by the rule above)
+  "ontario.ca",
+  "ola.org",
+  "alberta.ca",
+  "quebec.ca",
+  "assnat.qc.ca",
+  "saskatchewan.ca",
+  "manitoba.ca",
+  "novascotia.ca",
+  "gnb.ca",
+  "princeedwardisland.ca",
+  "yukon.ca",
+  // the largest Canadian cities and regions
+  "toronto.ca",
+  "montreal.ca",
+  "ville.montreal.qc.ca",
+  "vancouver.ca",
+  "calgary.ca",
+  "edmonton.ca",
+  "ottawa.ca",
+  "winnipeg.ca",
+  "mississauga.ca",
+  "brampton.ca",
+  "hamilton.ca",
+  "ville.quebec.qc.ca",
+  "surrey.ca",
+  "halifax.ca",
+  "laval.ca",
+  "gatineau.ca",
+  "regina.ca",
+  "saskatoon.ca",
+  "victoria.ca",
+  "kitchener.ca",
+  "waterloo.ca",
+  "regionofwaterloo.ca",
+  "london.ca",
+  "markham.ca",
+  "vaughan.ca",
+  "burnaby.ca",
+  "richmond.ca",
+  "oakville.ca",
+  "citywindsor.ca",
+  "longueuil.quebec",
+  // Canadian police services
+  "tps.ca",
+  "opp.ca",
+  "vpd.ca",
+  "spvm.qc.ca",
+  // elsewhere
+  "europa.eu",
+  "police.uk",
+  "nhs.uk",
+  "parliament.uk",
+  "bund.de",
+  "admin.ch",
+  "nic.in"
+];
+function normaliseHost(input) {
+  const s = String(input ?? "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `http://${s}`);
+    return u.hostname.toLowerCase().replace(/\.+$/, "").replace(/^\[|\]$/g, "");
+  } catch {
+    return "";
+  }
+}
+function isGovernmentHost(input) {
+  const h = normaliseHost(input);
+  if (!h || h.includes(":") || /^[\d.]+$/.test(h)) return false;
+  const l = h.split(".");
+  const n2 = l.length;
+  const last = l[n2 - 1];
+  const second = n2 >= 2 ? l[n2 - 2] : "";
+  if (GOV_TLDS.has(last)) return true;
+  if (second && /^[a-z]{2}$/.test(last) && (GOV_SECOND.has(second) || Object.hasOwn(SHORT_GOV, second) && SHORT_GOV[second].has(last))) return true;
+  if (n2 >= 3 && last === "ca" && CA_PROVINCES.has(second) && (l[n2 - 3] === "gov" || l[n2 - 3] === "gouv")) return true;
+  if (last === "us" && (second === "fed" || n2 >= 3 && US_STATES.has(second))) return true;
+  if (second === "gov" && (last === "scot" || last === "wales")) return true;
+  return GOV_DOMAINS.some((d) => h === d || h.endsWith(`.${d}`));
+}
+function isPrivateHost(input) {
+  const h = normaliseHost(input);
+  if (!h) return false;
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".test") || !h.includes(".") && !h.includes(":")) return true;
+  if (/^(127|10|0)\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return true;
+  if (h.includes(":") && (h === "::1" || h === "::" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith("::ffff:"))) return true;
+  return false;
+}
 function thisHost() {
   return {
     platform: process.platform,
@@ -2653,10 +2765,10 @@ function npxCommand(args2, host) {
   const node = isNode(host.execPath, host) ? host.execPath : folders.map((d) => win32.join(d, "node.exe")).find((f) => host.isFile(f)) ?? host.execPath;
   return { cmd: node, args: [cli, ...args2], env: { PATH: [...pathOf2(host.env) ? [pathOf2(host.env)] : [], win32.dirname(node)].join(win32.delimiter) } };
 }
-function locateCommand(host) {
-  return npxCommand(["-y", `--package=${pinnedRuntime()}`, "--", "node", "-p", LOCATE], host);
+function locateCommand(host, version = RUNTIME_VERSION) {
+  return npxCommand(["-y", `--package=${pinnedRuntime(version)}`, "--", "node", "-p", LOCATE], host);
 }
-function readLocated(stdout, host) {
+function readLocated(stdout, host, version = RUNTIME_VERSION) {
   const p = pathsOf(host);
   let said;
   try {
@@ -2672,7 +2784,7 @@ function readLocated(stdout, host) {
     const pkg = p.join(dir, "..", "@genclass", "runtime");
     const bin = p.join(pkg, "bin", "genclass-runtime.mjs");
     try {
-      if (JSON.parse(host.readText(p.join(pkg, "package.json")) ?? "null")?.version !== RUNTIME_VERSION) continue;
+      if (JSON.parse(host.readText(p.join(pkg, "package.json")) ?? "null")?.version !== version) continue;
     } catch {
       continue;
     }
@@ -2700,6 +2812,21 @@ function runRuntimeCli(args2, cwd, host = thisHost(), run = spawnSync) {
 }
 
 // src/scan.ts
+var SAFEGUARDS_AFTER = "0.3.4";
+function runtimeHasSafeguards(version) {
+  const parse = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(v.trim());
+    return m ? { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? null } : null;
+  };
+  const a = parse(version);
+  const b = parse(SAFEGUARDS_AFTER);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) if (a.core[i] !== b.core[i]) return a.core[i] > b.core[i];
+  return false;
+}
+function binHasSafeguards(bin) {
+  return existsSync(join(dirname(bin), "lib", "safeguards.mjs"));
+}
 function localScanBin(cwd) {
   let dir = cwd;
   for (; ; ) {
@@ -2711,7 +2838,23 @@ function localScanBin(cwd) {
   }
 }
 function scanArgs(url, o) {
-  return ["scan", url, "--json", ...o.phone ? ["--phone"] : [], o.hosted ? "--hosted" : "--local"];
+  return [
+    "scan",
+    url,
+    "--json",
+    ...o.phone ? ["--phone"] : [],
+    o.hosted ? "--hosted" : "--local",
+    ...o.maxLoads !== void 0 ? ["--max-loads", String(o.maxLoads)] : [],
+    ...o.concurrency !== void 0 ? ["--concurrency", String(o.concurrency)] : [],
+    ...o.delay !== void 0 ? ["--delay", String(o.delay)] : []
+  ];
+}
+function scanRuntime(cwd, pinnedVersion = RUNTIME_VERSION) {
+  const own = localScanBin(cwd);
+  const ownSafe = own !== null && binHasSafeguards(own);
+  const pinnedSafe = runtimeHasSafeguards(pinnedVersion);
+  if (own !== null && (ownSafe || !pinnedSafe)) return { local: own, safeguards: ownSafe, via: "the project's @genclass/runtime" };
+  return { local: null, safeguards: pinnedSafe, via: `npx ${pinnedRuntime(pinnedVersion)}` };
 }
 var spawnRunner = (cmd, args2, o) => new Promise((resolve2) => {
   let stdout = "";
@@ -2792,25 +2935,47 @@ function normalUrl(input) {
   }
 }
 var SCAN_MS = 24e4;
-async function runScan(args2, cwd, run = spawnRunner, host = thisHost()) {
+var LIMIT_ARGS = [
+  ["maxLoads", 1, 20, true],
+  ["concurrency", 1, 4, true],
+  ["delay", 0, 60, false]
+];
+async function runScan(args2, cwd, run = spawnRunner, host = thisHost(), pinnedVersion = RUNTIME_VERSION) {
   const target = normalUrl(args2.url);
   if ("why" in target) return { text: target.why, isError: true };
   const { url } = target;
+  if (isGovernmentHost(new URL(url).hostname)) return { text: GOV_MESSAGE, isError: true };
+  const limits = {};
+  for (const [key, min, max, whole] of LIMIT_ARGS) {
+    const v = args2[key];
+    if (v === void 0 || v === null) continue;
+    if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max || whole && !Number.isInteger(v)) return { text: `${key} must be ${whole ? "a whole number" : "a number"} from ${min} to ${max}`, isError: true };
+    limits[key] = v;
+  }
   const end = Date.now() + SCAN_MS;
-  const local = localScanBin(cwd);
-  const via = local ? "the project's @genclass/runtime" : `npx ${pinnedRuntime()}`;
+  const { local, safeguards, via } = scanRuntime(cwd, pinnedVersion);
+  if (!safeguards) {
+    const newer = `@genclass/runtime newer than ${SAFEGUARDS_AFTER}`;
+    if (Object.keys(limits).length) return { text: `maxLoads, concurrency and delay need ${newer}, and this scan would run ${via}. Leave them out.`, isError: true };
+    if (args2.hosted !== true && !isPrivateHost(url))
+      return {
+        text: `GenClass scans a site this machine does not run only with ${newer}, which never asks a redirect to a government site and keeps request limits; this scan would run ${via}. Scan the app's own dev server instead (for example http://localhost:5173/), or ask the user whether to call genclass_scan again with hosted: true (public pages only; the URL is sent to the genclass.dev page check).`,
+        isError: true
+      };
+  }
+  const spec2 = pinnedRuntime(pinnedVersion);
   const failed = (why) => ({ text: `GenClass scan of ${q(url, 200)} failed (via ${via}): ${why}`, isError: true });
-  const byHand = `Ask the user to run \`npm install -D ${pinnedRuntime()}\` in the project's folder, then call genclass_scan again: it uses the project's copy.`;
+  const byHand = `Ask the user to run \`npm install -D ${spec2}\` in the project's folder, then call genclass_scan again: it uses the project's copy.`;
   let cli = local ? { node: host.execPath, bin: local, env: {} } : null;
   if (!cli) {
-    const locate = locateCommand(host);
+    const locate = locateCommand(host, pinnedVersion);
     if (!locate) return failed(`${NO_NPX}. ${byHand}`);
     const got = await run(locate.cmd, locate.args, { cwd, timeoutMs: SCAN_MS, env: locate.env });
     if (got.code !== 0) return failed(clean(got.stderr.trim() || `npx stopped with exit code ${got.code}`, 1200));
-    cli = readLocated(got.stdout, host);
-    if (!cli) return failed(`npx ran, but its copy of ${pinnedRuntime()} was not found. ${byHand}`);
+    cli = readLocated(got.stdout, host, pinnedVersion);
+    if (!cli) return failed(`npx ran, but its copy of ${spec2} was not found. ${byHand}`);
   }
-  const r = await run(cli.node, [cli.bin, ...scanArgs(url, { phone: args2.phone === true, hosted: args2.hosted === true })], { cwd, timeoutMs: Math.max(1e3, end - Date.now()), env: cli.env });
+  const r = await run(cli.node, [cli.bin, ...scanArgs(url, { phone: args2.phone === true, hosted: args2.hosted === true, ...limits })], { cwd, timeoutMs: Math.max(1e3, end - Date.now()), env: cli.env });
   let report = null;
   if (r.code === 0 || r.code === 1) {
     try {
@@ -3037,7 +3202,7 @@ What to do first:
 - Production numbers (sessions affected, which pages, which diagnoses): genclass_analytics {source:"production"}.
 - What real visitors did, so you build around them instead of guessing: genclass_sessions lists the recorded visits and, with {id}, tells one as a story (pages, clicks, what did not answer); genclass_heatmap gives where they click and each page's FCP and LCP with what to fix. Both read the dashboard (GENCLASS_DASHBOARD).
 - No connected page in genclass_status: genclass_setup prints an install line and the dev-only lines; show them to the user and wait for a yes before you run or add them.
-- Before calling a page or UI change done, after CSS or layout changes, or to audit a site you do not own: genclass_scan {url} loads it headless and lists unreadable text, broken images and fonts, sideways scrolling, covered controls, each with its element and a suggested fix. Wait for a yes before npx playwright install chromium or npm i -D playwright, and before hosted: true, which sends the URL to the genclass.dev page check.
+- Before calling a page or UI change done, after CSS or layout changes, or to audit your own site or one you have permission to check (GenClass does not check government websites): genclass_scan {url} loads it headless and lists unreadable text, broken images and fonts, sideways scrolling, covered controls, each with its element and a suggested fix. Wait for a yes before npx playwright install chromium or npm i -D playwright, and before hosted: true, which sends the URL to the genclass.dev page check.
 
 The genclass skill holds the full procedure (the explore arguments, how to run the scenario, how to read a report, what to say when done): load it when this client has it.
 
@@ -3162,13 +3327,16 @@ var TOOLS = [
   {
     name: "genclass_scan",
     title: "Scan a page for visual bugs",
-    description: "Audit one page in one step with GenClass's 23 measured visual checks: text you cannot read against its background, images, fonts, stylesheets and media that failed to load, a page that scrolls sideways on a phone, controls stuck under fixed bars, layers that swallow clicks, covered dialogs, template leaks like {{name}} or [object Object]. It loads the URL headless at desktop and phone sizes in Playwright's Chromium on this machine (when that is missing it says how to install it); hosted: true runs it on the genclass.dev page check instead, which adds accessibility, speed and security audits, takes public pages only and is the one case where the URL leaves this machine and returns a score and each problem with its element, selector and a suggested CSS fix, worst first, plus the JSON report. Use it before you call a page or UI change done, after CSS or layout changes, and on a site you do not own. Works on any URL, including the dev server (http://localhost:5173/); no page needs GenClass installed.",
+    description: "Audit one page in one step with GenClass's 23 measured visual checks: text you cannot read against its background, images, fonts, stylesheets and media that failed to load, a page that scrolls sideways on a phone, controls stuck under fixed bars, layers that swallow clicks, covered dialogs, template leaks like {{name}} or [object Object]. It loads the URL headless at desktop and phone sizes in Playwright's Chromium on this machine (when that is missing it says how to install it); hosted: true runs it on the genclass.dev page check instead, which adds accessibility, speed and security audits, takes public pages only and is the one case where the URL leaves this machine and returns a score and each problem with its element, selector and a suggested CSS fix, worst first, plus the JSON report. Use it before you call a page or UI change done, after CSS or layout changes, and on your own site or one you have permission to check; GenClass does not check government websites. Works on any URL, including the dev server (http://localhost:5173/); no page needs GenClass installed.",
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", description: "The page, e.g. http://localhost:5173/pricing or https://example.com." },
         phone: { type: "boolean", description: "The phone size only (default: desktop and phone)." },
-        hosted: { type: "boolean", description: "Run on the genclass.dev page check instead of this machine (public pages only; adds accessibility, speed and security). It sends the URL there, so ask the user first." }
+        hosted: { type: "boolean", description: "Run on the genclass.dev page check instead of this machine (public pages only; adds accessibility, speed and security). It sends the URL there, so ask the user first." },
+        maxLoads: { type: "integer", minimum: 1, maximum: 20, description: "Local scan: page loads it may start (default 4). Passed as --max-loads; needs a runtime with the scan limit flags (newer than 0.3.4)." },
+        concurrency: { type: "integer", minimum: 1, maximum: 4, description: "Local scan: page loads at once (default 1). Passed as --concurrency; needs a runtime with the scan limit flags (newer than 0.3.4)." },
+        delay: { type: "number", minimum: 0, maximum: 60, description: "Local scan: least seconds between two requests to one host, page loads and the redirect walk's GETs (default 1). Passed as --delay; needs a runtime with the scan limit flags (newer than 0.3.4)." }
       },
       required: ["url"],
       additionalProperties: false

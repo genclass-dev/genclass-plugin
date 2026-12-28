@@ -11,7 +11,7 @@ import { spawnSync, spawn } from 'child_process';
 // src/clients.ts
 var PACKAGE = "@genclass/mcp";
 var NAME = "genclass";
-var RUNTIME_VERSION = "0.3.5";
+var RUNTIME_VERSION = "1.0.0";
 function pinned(version) {
   return `${PACKAGE}@${version}`;
 }
@@ -204,7 +204,7 @@ var DEFAULT_PORT = 47357;
 
 // src/http.ts
 var MAX_BODY = 1024 * 1024;
-var VERSION = "0.2.7";
+var VERSION = "0.2.8";
 function devOrigin(origin2, allow) {
   if (!origin2 || origin2 === "null") return false;
   let u;
@@ -1477,6 +1477,7 @@ function decision(v) {
     if (n2 !== void 0) d[k] = n2;
   }
   if (typeof o.executed === "boolean") d.executed = o.executed;
+  if (o.wroteNothing === true) d.wroteNothing = true;
   d.facts = strs(o.facts, 12, 300);
   return d;
 }
@@ -1730,7 +1731,7 @@ var Store = class {
         run.detections.push({ at: Number(e.at) || 0, decision: d, ...x ? { explain: x } : {} });
         if (run.detections.length > 200) run.detections.shift();
         const subj = d.subject ?? "";
-        this.upsert(`det|${route}|${d.trigger}|${d.diagnosis}|${shape(subj)}`, "detection", route, run, {
+        this.upsert(`det|${route}|${d.trigger}|${d.diagnosis}|${shape(subj)}${d.detection === "possible" ? "|possible" : ""}${d.wroteNothing ? "|ignored" : ""}`, "detection", route, run, {
           title: `The on-device model diagnosed ${q(d.diagnosis, 30)} (${Math.round((d.diagnosisConfidence ?? 0) * 100)}%, ${q(d.detection, 20)}) at the ${q(d.trigger, 20)} of ${q(subj, 100)}`,
           evidence: { decision: d, ...x ? { explain: x } : {} }
         });
@@ -3647,6 +3648,7 @@ function evidenceLines(f, ev) {
     case "detection": {
       const d = ev.decision ?? {};
       out.push(`- The model's diagnosis: ${clean(d.diagnosis, 30)} (${Math.round(Number(d.diagnosisConfidence ?? 0) * 100)}%), action ${clean(d.action, 30)}${d.executed ? " (it ran)" : " (not run)"}${d.reason ? `: ${clean(d.reason, 120)}` : ""}. A model opinion, not a measurement.`);
+      if (d.wroteNothing) out.push("- Measured: the page wrote no state from this response.");
       for (const fct of (d.facts ?? []).slice(0, 12)) out.push(`- fact: ${q(fct, 300)}`);
       break;
     }
